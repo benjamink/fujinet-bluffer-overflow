@@ -1,0 +1,7 @@
+r2r/
+build/
+_cache/
+lib/
+release/
+bluffer.cfg
+__pycache__/
