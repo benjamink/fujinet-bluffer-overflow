@@ -121,3 +121,15 @@ The Amiga, VGA, EGA, C64 and CoCo text is Helvetica Bold from the X Window Syste
 (MIT license, `third_party/propfont/LICENSE`).
 Copies of the programs have to come with the notice in
 `src/fonts/COPYING.adobe`; the disk images have both in their read-me files.
+
+## License
+
+Copyright (C) 2026 Benjamin Krein. GNU General Public License, version 3: see
+[LICENSE](LICENSE). It comes without any warranty.
+
+Not covered by it, as they are other people's work:
+
+- `third_party/propfont`: Noah Burney, MIT license
+- the fonts in `src/fonts/fonts.c` and `src/coco/fonts.c`: Adobe Systems and
+  Digital Equipment Corporation, `src/fonts/COPYING.adobe`
+- `mekkogx`: [MekkoGX](https://github.com/FozzTexx/MekkoGX), by its authors
