@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluffer Overflow: high scores</title>
+<style>
+body { margin: 0; background: #002; color: #fff; font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+main { max-width: 640px; margin: 0 auto; padding: 0 16px 32px; }
+img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+h1 { margin: 24px 0 8px; color: #fe3; font-size: 24px; text-transform: uppercase; }
+table { width: 100%; border-collapse: collapse; background: #23a; }
+th, td { padding: 6px 12px; text-align: right; }
+th { background: #000; color: #6ef; font-weight: normal; }
+th:nth-child(2), td:nth-child(2) { text-align: left; }
+tbody tr:first-child { background: #fe3; color: #000; }
+tbody tr + tr { border-top: 2px solid #002; }
+a { color: #6ef; }
+</style>
+</head>
+<body>
+<main>
+<img src="/logo.png" width="320" height="112" alt="Bluffer Overflow">
+<h1>High scores</h1>
+{{if .Records}}<table>
+<thead><tr><th>#</th><th>Name</th><th>Best game</th><th>Wins</th><th>Games</th></tr></thead>
+<tbody>
+{{range $i, $r := .Records}}<tr><td>{{inc $i}}</td><td>{{$r.Name}}</td><td>{{$r.Best}}</td><td>{{$r.Wins}}</td><td>{{$r.Games}}</td></tr>
+{{end}}</tbody>
+</table>{{else}}<p>Nobody has finished a game yet.</p>{{end}}
+<p>{{if eq .Games 1}}One game is{{else}}{{.Games}} games are{{end}} open right now.</p>
+<p>A party game of lies for the FujiNet and real computers from the eighties:
+<a href="https://github.com/benjamink/fujinet-bluffer-overflow">get it here</a>.</p>
+</main>
+</body>
+</html>

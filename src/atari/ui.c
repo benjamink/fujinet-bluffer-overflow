@@ -21,7 +21,7 @@
 #define CLOCK_LO (*(volatile unsigned char *) 0x14)
 #define CLOCK_HI (*(volatile unsigned char *) 0x13)
 
-#define RESERVED   0x2000       /* __RESERVED_MEMORY__ in the Makefile */
+#define RESERVED   0x1C20       /* __RESERVED_MEMORY__ in the Makefile: from a 1K boundary to the OS's screen */
 #define LOGO_BYTES 4480
 #define WIDE       28           /* cells that make a style the row's */
 #define FACES      64           /* the first character of the faces */
@@ -148,7 +148,7 @@ const char *ui_open(int argc, char **argv)
     (void) argc;
     (void) argv;
     ui_hz = get_tv() == AT_PAL ? 50 : 60;
-    base = (MEMTOP + 1 - RESERVED + 0x3FF) & 0xFC00;
+    base = MEMTOP + 1 - RESERVED;
     charset = (uint8_t *) base;
     cells = charset + 0x400;            /* within 1K, so no row crosses 4K */
     logo = charset + 0xA00;             /* after two display lists; 4K may end only between its lines */

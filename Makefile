@@ -30,8 +30,11 @@ endif
 
 # filecfg: settings in a file, appkey: in the FujiNet; planar: art and type for 320 x 200 in 16
 # colors; cells: text on character screens
+# A disk from the game lobby cannot be written to, and only the original firmware has the lobby.
+MSDOS_CFG_nio = filecfg
+MSDOS_CFG_fujinet = appkey
 PLATFORM_COMBOS = \
-  msdos+=filecfg,planar,fonts,cells \
+  msdos+=$(MSDOS_CFG_$(FUJINET)),planar,fonts,cells \
   amiga+=filecfg,planar,fonts \
   atari+=appkey,cells \
   c64+=appkey,fonts \
@@ -42,7 +45,7 @@ CFLAGS_EXTRA_MSDOS = -ms -os -s -zq -w3
 LDFLAGS_EXTRA_MSDOS = OPTION stack=4096
 # The Atari's screen memory is at the top of RAM (RESERVED in src/atari/ui.c).
 CFLAGS_EXTRA_ATARI = -Or -Cl
-LDFLAGS_EXTRA_ATARI = -Wl -D__RESERVED_MEMORY__=0x2000,-D__STACKSIZE__=0x400 -m build/bluffer-atari.map
+LDFLAGS_EXTRA_ATARI = -C src/atari/atari.cfg -Wl -D__RESERVED_MEMORY__=0x1C20,-D__STACKSIZE__=0x400 -m build/bluffer-atari.map
 CFLAGS_EXTRA_C64 = -Or -Cl
 LDFLAGS_EXTRA_C64 = -C src/c64/c64.cfg -Wl -D__STACKSIZE__=0x400 -m build/bluffer-c64.map
 # For 32K: see src/coco/screen.h. What is loaded has to end below BASIC's stack.
@@ -57,6 +60,8 @@ DISK_EXTRA_FILES_C64 = c64/readme.prg
 DISK_EXTRA_FILES_AMIGA = amiga/bluffer.info:bluffer.info amiga/ReadMe:ReadMe
 
 ifeq ($(FUJINET),fujinet)
+  # The game lobby starts a disk with it.
+  DISK_EXTRA_FILES_MSDOS += msdos/AUTOEXEC.BAT
   # Set here even if the environment has one: some workspaces do.
   FUJINET_LIB = 5.1.1
   ifeq ($(PLATFORM),amiga)

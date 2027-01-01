@@ -18,6 +18,25 @@ keys            rmb     8       * typed while the program was busy
 put             rmb     1
 taken           rmb     1
 
+        SECTION places,constant
+* Variables in memory that BASIC does not need any more (PLACED in C): its
+* cassette and line buffers, and what the server's two replies of 904 bytes
+* leave of its text screen and disk buffers, from $0B10 to the picture at $0C00.
+_url            EXPORT
+_spec           EXPORT
+_key_data       EXPORT
+_lie            EXPORT
+_line           EXPORT
+_g              EXPORT
+_room_field     EXPORT
+_url            equ     $01DA   * 256 bytes
+_line           equ     $0260   * 41, behind what main.c keeps in url while it asks
+_spec           equ     $02DC   * 258
+_key_data       equ     $02DC   * 66, while no request is running
+_lie            equ     $03DE   * 29
+_g              equ     $0B10   * 124
+_room_field     equ     $0B90   * 64
+
         SECTION code
 _sys_start      EXPORT
 _sys_restart    EXPORT

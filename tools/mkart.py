@@ -477,6 +477,7 @@ def main():
         "\n/* PackBits; rows of four 40-byte planes */\n" + c_array("art_logo", packed) +
         "\n/* eight 16x16 faces; rows of four 2-byte planes */\n" + c_array("art_faces", face_bits))
     (ROOT / "amiga/bluffer.info").write_bytes(amiga_icon())
+    logo.save(ROOT / "server/logo.png", optimize=True)      # for the web page
     raw, pick = atari_logo(logo)
     (ROOT / "src/atari/art.c").write_text(
         HEAD + '#include "screen.h"\n\n' + c_array("art_logo", packbits(raw)) + "\n" +

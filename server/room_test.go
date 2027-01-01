@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// Limits of the C clients (src/proto.h).
-const clientBuffer = 1024
+// The smallest REPLY_SIZE of the C clients (src/bluffer.h)
+const clientBuffer = 904
 
 type rig struct {
 	t *testing.T
@@ -279,5 +279,86 @@ func TestLeaving(t *testing.T) {
 	g.pass(roomIdleTime + time.Second)
 	if len(g.s.rooms) != 0 {
 		t.Fatal("the idle room was kept")
+	}
+}
+
+func TestWatching(t *testing.T) {
+	g := newRig(t)
+	a, b := g.two()
+	w := seat{a.code, watchToken}
+	if st := g.state(w); !strings.Contains(st, "\nPL\n") || !strings.Contains(st, "\nM8\n") {
+		t.Fatalf("lobby: %q", st)
+	}
+	g.act(a, "S", "")
+	r := g.room(a)
+	if l := g.get("/l"); l != ".\n" {
+		t.Fatalf("a running game can be joined: %q", l)
+	}
+	if l := g.get("/l", "w", "1"); !strings.HasPrefix(l, "L"+a.code+"|2|8|ANN\n") {
+		t.Fatalf("a running game cannot be watched: %q", l)
+	}
+	g.act(a, "C", "0")
+	g.act(a, "L", "aaa")
+	if st := g.state(w); strings.Contains(st, "AAA") || !strings.Contains(st, "\nX"+r.q.Text) {
+		t.Fatalf("writing: %q", st)
+	}
+	g.act(b, "L", "bbb")
+	if st := g.state(w); r.phase != phVote || !strings.Contains(st, "\nO|AAA\n") || strings.Contains(st, "\nOY") {
+		t.Fatalf("voting: %q", st)
+	}
+	if st := g.get("/s", "r", w.code, "t", w.token, "v", fmt.Sprint(r.version)); st[0] != '=' {
+		t.Fatalf("unchanged: %q", st)
+	}
+	for _, kind := range []string{"S", "B", "K", "C", "L", "H", "V", "P", "Q"} {
+		expect(t, g.act(w, kind, "0"), "EYOU ARE NOT")
+	}
+	g.pass(voteTime+time.Second, a, b, w)
+	if st := g.state(w); r.phase != phReveal || !strings.Contains(st, "\nRT|") {
+		t.Fatalf("reveal: %q", st)
+	}
+	if len(r.players) != 2 {
+		t.Fatalf("%d players", len(r.players))
+	}
+	// Watchers alone do not keep a game alive.
+	g.pass(roomIdleTime-time.Minute, w)
+	if g.s.rooms[w.code] == nil {
+		t.Fatal("closed too early")
+	}
+	for range 120 {
+		g.c = g.c.Add(time.Second)
+		g.s.tick()
+	}
+	expect(t, g.state(w), "ENO GAME")
+}
+
+// The longest state there can be: a full table, the longest names, lies and
+// scores, and the longest question of all.
+func TestLongestReplyFitsSmallClients(t *testing.T) {
+	g := newRig(t)
+	a, _ := g.two()
+	r := g.room(a)
+	lie := func(i int) string { return strings.Repeat("W", maxAnswer-1) + string(rune('A'+i)) }
+	r.players = nil
+	r.options = nil
+	for i := range maxPlayers {
+		p := &player{slot: i, name: strings.Repeat("W", maxName), token: "x", score: 99999, delta: 99999, lie: lie(i), done: true, away: true}
+		r.players = append(r.players, p)
+		r.options = append(r.options, &option{text: p.lie, authors: []*player{p}, pickers: r.players})
+	}
+	r.options = append(r.options, &option{text: strings.Repeat("W", maxAnswer), truth: true, pickers: r.players})
+	r.reveals = r.options
+	r.host, r.picker, r.number, r.version = r.players[0], r.players[0], numQuestions, 9999
+	longest := 0
+	for _, q := range g.s.questions {
+		r.q = q
+		r.categories = []question{q, q, q, q}
+		for _, ph := range []phase{phLobby, phPick, phWrite, phVote, phReveal, phScores, phFinal} {
+			r.phase = ph
+			longest = max(longest, len(r.state(r.players[0], g.c)))
+		}
+	}
+	t.Logf("%d bytes", longest)
+	if longest >= clientBuffer {
+		t.Fatalf("a state of %d bytes does not fit a client", longest)
 	}
 }

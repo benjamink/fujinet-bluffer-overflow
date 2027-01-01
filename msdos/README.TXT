@@ -10,7 +10,8 @@ its driver FUJINET.SYS loaded in CONFIG.SYS.
 The screen is chosen by itself: VGA, EGA, CGA or monochrome.
 /EGA, /CGA or /MONO overrides that.
 
-Your name and server are kept in BLUFFER.CFG in the current directory.
+Your name and server are kept in the FujiNet, or with fujinet-nio in
+BLUFFER.CFG in the current directory.
 
 The text on VGA and EGA is set in Helvetica from the X Window System:
 

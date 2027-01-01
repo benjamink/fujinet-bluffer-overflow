@@ -3,9 +3,9 @@
 #define BLUFFER_SCREEN_H
 
 /* Memory: 32K are enough. BASIC's variables stay, for its keyboard routine.
- * Its cassette and line buffers from $01DA on have a URL and its copy (URL_AT,
- * SPEC_AT), the text screen and Disk BASIC's buffers from $0400 on the
- * server's replies. The picture is at $0C00, and the program from $2400 on. */
+ * Its text screen and Disk BASIC's buffers from $0400 on have the server's
+ * replies, and these and other buffers some of our variables: see sys.s. The
+ * picture is at $0C00, the program from $2400 on, and the stack below $8000. */
 #define REPLIES ((char *) 0x0400)
 #define SCREEN  ((unsigned char *) 0x0C00)
 #define STRIDE  32

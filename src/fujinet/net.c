@@ -6,11 +6,7 @@
 const char net_firmware[] = "FUJINET";
 
 static uint8_t up;
-#ifdef SPEC_AT
-#define spec SPEC_AT
-#else
-static char spec[URL_SIZE + 2];
-#endif
+PLACED char spec[URL_SIZE + 2];
 
 #ifdef __C64__
 /* The firmware takes names from this bus for PETSCII; replies come as they are. */

@@ -14,21 +14,26 @@
 #endif
 
 #define VERSION        "1.0"
-#define DEFAULT_SERVER "http://fujinet-bo.skdev.org"
+#define DEFAULT_SERVER "http://bluffer-overflow.skdev.org"
 
 #define NAME_LEN    10
 #define SERVER_LEN  40          /* leaves room for a request in fujinet-nio-lib's 128 on cc65 */
 #define LIE_LEN     28
-#define REPLY_SIZE  1024        /* the server's tests keep every reply under this */
+#ifdef _CMOC_VERSION_
+#define REPLY_SIZE  904         /* the server's tests keep every reply under this */
+#else
+#define REPLY_SIZE  1024
+#endif
 #if defined(__CC65__) && defined(FUJINET_NIO)
 #define URL_SIZE    200         /* every byte counts; the library takes 128 */
 #else
 #define URL_SIZE    256         /* fujinet-lib always sends 256 bytes on the Atari and CoCo */
 #endif
 
-#ifdef _CMOC_VERSION_           /* in memory that BASIC does not need any more: src/coco/screen.h */
-#define URL_AT      ((char *) 0x01DA)
-#define SPEC_AT     ((char *) 0x02DC)
+#ifdef _CMOC_VERSION_
+#define PLACED extern           /* in memory that BASIC does not need any more: src/coco/sys.s */
+#else
+#define PLACED static
 #endif
 
 #define MAX_PLAYERS 8
@@ -78,7 +83,7 @@ typedef struct {
     char    phase;              /* L C W V R S F */
     uint16_t secs;              /* 0 = no limit */
     char   *code;
-    uint8_t me;                 /* my slot */
+    uint8_t me;                 /* my slot; MAX_PLAYERS when only watching */
     char   *number, *total;     /* question n of m */
     char   *truth, *fool;       /* points */
     uint8_t players;

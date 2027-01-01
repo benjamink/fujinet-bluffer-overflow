@@ -21,30 +21,25 @@
 
 #define SERVER_ROW 19
 
-#ifdef _CMOC_VERSION_
-#define VALUE_COL  15           /* narrower columns */
-#elif defined(__APPLE2__)
-#define VALUE_COL  14
+#if defined(_CMOC_VERSION_) || defined(__APPLE2__)
+#define VALUE_COL  13           /* narrower columns */
 #else
-#define VALUE_COL  12
+#define VALUE_COL  11
 #endif
+#define ADDRESS_LEN 26          /* of the server's address in the menu; all that fits on character screens */
 
 static config cfg = { "", DEFAULT_SERVER };
 
-#ifdef URL_AT
-#define url URL_AT
-#else
-static char url[URL_SIZE];
-#endif
+PLACED char url[URL_SIZE];
 static char *url_end;
 static char *spare;             /* every reply arrives here */
 static char *held;              /* the state g points into */
-static char message[UI_COLS + 1];
+static const char *message;     /* to show before the next request */
 
 static char room[5], token[7];
-static game g;
+PLACED game g;
 static uint8_t have_state;
-static char line[UI_COLS + 1];
+PLACED char line[UI_COLS + 1];  /* to put a text together and show it; not during a request */
 
 /* line = a b c; saves the Atari the size of sprintf */
 static void join(const char *a, const char *b, const char *c)
@@ -75,7 +70,7 @@ static void url_param(char key, const char *value)
 
     if (url_end > url + URL_SIZE - 8 - 3 * LIE_LEN)
         return;                 /* no request is that long */
-    *url_end = strchr(url, '?') ? '&' : '?';
+    *url_end = '&';
     *++url_end = key;
     *++url_end = '=';
     ++url_end;
@@ -94,29 +89,25 @@ static void url_param(char key, const char *value)
     *url_end = 0;
 }
 
-static void set_message(const char *s)
-{
-    strncpy(message, s, UI_COLS - 2);
-    message[UI_COLS - 2] = 0;
-}
-
 #define REQ_OK      0
 #define REQ_REFUSED 1           /* the server said no; message has why */
 #define REQ_FAILED  2           /* no usable answer; message has why */
+
+static const char not_bluffer[] = "THAT IS NOT A BLUFFER SERVER";
 
 static uint8_t request(void)
 {
     const char *err = net_get(url, spare, REPLY_SIZE);
 
     if (!err && !reply_complete(spare))
-        err = "THAT IS NOT A BLUFFER SERVER";
+        err = not_bluffer;
     if (err) {
-        set_message(err);
+        message = err;
         return REQ_FAILED;
     }
     if (*spare == 'E') {
         split(spare + 1, &url_end, 1);
-        set_message(url_end);
+        message = url_end;
         return REQ_REFUSED;
     }
     return REQ_OK;
@@ -134,7 +125,7 @@ static uint8_t act(char kind, const char *arg)
     static char k[2];
 
     k[0] = kind;
-    url_game("/a");
+    url_game("/a?");
     url_param('k', k);
     url_param('q', g.number);
     url_param('x', arg);
@@ -151,18 +142,16 @@ static uint8_t act_index(char kind, uint8_t i)
 
 static uint8_t fetch_state(void)
 {
-    static game fresh;
     uint8_t res;
     char *t;
 
-    url_game("/s");
+    url_game("/s?");
     if (have_state)
         url_param('v', g.version);
     res = request();
     if (res != REQ_OK)
         return res;
-    fresh = g;
-    switch (parse_state(spare, &fresh)) {
+    switch (parse_state(spare, &g)) {     /* a bad reply leaves g alone */
     case PARSE_STATE:
         t = held;
         held = spare;
@@ -172,10 +161,9 @@ static uint8_t fetch_state(void)
     case PARSE_UNCHANGED:
         break;
     default:
-        set_message("THAT IS NOT A BLUFFER SERVER");
+        message = not_bluffer;
         return REQ_FAILED;
     }
-    g = fresh;
     return REQ_OK;
 }
 
@@ -328,13 +316,12 @@ static uint8_t wait_key(void)
     return key;
 }
 
-/* A line on its own card; 0 = given up */
+/* A line on its own card; 0 = given up. Keeps the old one in url. */
 static uint8_t ask(uint8_t y, const char *label, char *buf, uint8_t max, uint8_t caps)
 {
-    static char old[SERVER_LEN + 1];
     uint8_t key, x;
 
-    strcpy(old, buf);
+    strcpy(url, buf);
     x = (uint8_t) ((UI_COLS - max - 1) / 2);
     if (max + 1 > UI_COLS - 2) {
         x = 0;
@@ -345,7 +332,7 @@ static uint8_t ask(uint8_t y, const char *label, char *buf, uint8_t max, uint8_t
     edit_start(x, (uint8_t) (y + 2), buf, max, ST_INPUT | ST_TALL);
     while ((key = wait_key()) != K_ENTER) {
         if (key == K_ESC) {
-            strcpy(buf, old);
+            strcpy(buf, url);
             return 0;
         }
         edit_key(caps ? upper(key) : key);
@@ -356,10 +343,16 @@ static uint8_t ask(uint8_t y, const char *label, char *buf, uint8_t max, uint8_t
 /* ---- the game's screens ---- */
 
 static uint8_t sel;             /* the line chosen */
-static char lie[LIE_LEN + 1];
+PLACED char lie[LIE_LEN + 1];
 static uint8_t can_type;        /* this player is writing now */
 
-static player_info *me(void) { return by_slot(g.me); }
+#define watching (g.me == MAX_PLAYERS)
+static const char watcher_keys[] = "WATCHING    " NAME_ESC " LEAVE";
+
+static uint8_t my_state(void)
+{
+    return watching ? 0 : by_slot(g.me)->flags;
+}
 
 static void draw_lobby_players(void)
 {
@@ -385,12 +378,12 @@ static void draw_lobby_players(void)
 static void draw_lobby_keys(void)
 {
     ui_card(1, 17, 38, 5, ST_CARD);
-    if (me()->flags & PF_HOST) {
+    if (my_state() & PF_HOST) {
         ui_center(18, ST_CARD | ST_TALL, "S  START THE GAME");
     } else {
         ui_center(18, ST_CARD | ST_TALL, "WAITING FOR THE HOST TO START");
     }
-    ui_center(20, ST_CARD, "B ADD BOT    K KICK BOT    " NAME_ESC " LEAVE");
+    ui_center(20, ST_CARD, watching ? watcher_keys : "B ADD BOT    K KICK BOT    " NAME_ESC " LEAVE");
 }
 
 static void draw_lobby(void)
@@ -418,7 +411,7 @@ static void draw_pick(void)
     uint8_t i;
     player_info *p = &g.player[0];
 
-    if (me()->flags & PF_PICKER) {
+    if (my_state() & PF_PICKER) {
         title(SC_PICK, "PICK A TOPIC");
         ui_center(3, ST_BACK, "WHAT DO YOU KNOW NOTHING ABOUT?");
         for (i = 0; i < g.options; ++i) {
@@ -452,8 +445,12 @@ static void draw_write(void)
 {
     title_number(SC_WRITE);
     draw_question();
-    if (me()->flags & PF_DONE) {
+    if (my_state() & PF_DONE) {
         draw_waiting("YOUR LIE");
+        return;
+    }
+    if (watching) {
+        ui_center(13, ST_BACK, "EVERYBODY IS MAKING UP A LIE");
         return;
     }
     join("TRUTH ", g.truth, "   EVERY FOOL ");
@@ -496,7 +493,7 @@ static void draw_vote(void)
 
     title(SC_VOTE, "FIND THE TRUTH");
     draw_question();
-    if (me()->flags & PF_DONE) {
+    if (my_state() & PF_DONE) {
         draw_waiting("YOU BELIEVE");
         return;
     }
@@ -565,7 +562,7 @@ static void draw_scores(void)
         join(g.player[0].name, " WINS!", "");
         title(SC_SCORES, line);
     } else {
-        title(SC_SCORES, "SCORES");
+        title(SC_SCORES, g.phase == 'H' ? "HIGH SCORES" : "SCORES");
     }
     for (i = 0; i < g.players; ++i) {
         p = &g.player[i];
@@ -579,7 +576,7 @@ static void draw_scores(void)
         }
     }
     if (g.phase == 'F')
-        ui_center(22, ST_BACK, "P PLAY AGAIN   " NAME_ESC " LEAVE");
+        ui_center(22, ST_BACK, watching ? watcher_keys : "P PLAY AGAIN   " NAME_ESC " LEAVE");
 }
 
 static void draw_all(void)
@@ -611,9 +608,15 @@ static uint8_t choose(uint8_t key, uint8_t count, void (*draw)(uint8_t))
     if (key == K_BACK)          /* a II+ has only left and right */
         key = K_UP;
 #endif
-    if (key == K_UP || key == '-')      /* the Atari's arrow keys, without Control */
+#ifdef __ATARI__
+    if (key == '-')             /* its arrow keys, without Control */
+        key = K_UP;
+    if (key == '=')
+        key = K_DOWN;
+#endif
+    if (key == K_UP)
         sel = sel ? (uint8_t) (sel - 1) : (uint8_t) (count - 1);
-    else if (key == K_DOWN || key == '=')
+    else if (key == K_DOWN)
         sel = sel + 1 < count ? (uint8_t) (sel + 1) : 0;
     else if (key >= '1' && key < '1' + count)
         sel = (uint8_t) (key - '1');
@@ -653,9 +656,12 @@ static uint8_t play_key(uint8_t key)
     if (key == K_ESC) {
         if (!confirm_leave())
             return PLAY_ON;
-        act('Q', "");
+        if (!watching)
+            act('Q', "");
         return PLAY_QUIT;
     }
+    if (watching)
+        return PLAY_ON;
     if (can_type) {
         if (key == K_ENTER) {
             if (!ed_len)
@@ -685,11 +691,11 @@ static uint8_t play_key(uint8_t key)
             return sent(act((char) key, ""));
         break;
     case 'C':
-        if ((me()->flags & PF_PICKER) && choose(key, g.options, draw_topic))
+        if ((my_state() & PF_PICKER) && choose(key, g.options, draw_topic))
             return sent(act_index('C', sel));
         break;
     case 'V':
-        if (!(me()->flags & PF_DONE) && choose(key, g.options, draw_option))
+        if (!(my_state() & PF_DONE) && choose(key, g.options, draw_option))
             return sent(act_index('V', sel));
         break;
     case 'F':
@@ -703,26 +709,27 @@ static uint8_t play_key(uint8_t key)
 /* A new state: draw all of it, or only what others can have changed */
 static void show_state(void)
 {
-    static char phase, number_seen[4];
+    static char phase;
+    static uint8_t number_seen;
     static uint8_t my_flags;
-    uint8_t new_phase, mine;
+    uint8_t new_phase, mine, question;
 
-    mine = me()->flags;
-    new_phase = have_state == 2 && (phase != g.phase || strcmp(number_seen, g.number) || g.phase == 'R');
+    mine = my_state();
+    question = (uint8_t) number(g.number);
+    new_phase = have_state == 2 && (phase != g.phase || number_seen != question || g.phase == 'R');
     have_state = 1;
     secs = g.secs;
     if (new_phase) {
-        if (g.phase == 'W' && (phase != 'W' || strcmp(number_seen, g.number)))
-            lie[0] = 0;
-        sel = 0;
+        lie[0] = 0;
+        sel = watching ? 255 : 0;       /* nothing is chosen for them */
         secs_total = secs;
-        if (g.phase == 'V')
+        if (g.phase == 'V' && !watching)
             while (sel + 1 < g.options && g.option[sel].mine)
                 ++sel;
         phase = g.phase;
-        strncpy(number_seen, g.number, 3);
+        number_seen = question;
     }
-    can_type = g.phase == 'W' && !(mine & PF_DONE);
+    can_type = g.phase == 'W' && !watching && !(mine & PF_DONE);
     if (new_phase || mine != my_flags) {
         my_flags = mine;
         draw_all();
@@ -807,25 +814,34 @@ static void play(void)
 
 /* ---- finding a game ---- */
 
+static const char calling[] = "CALLING THE SERVER...";
+static const char no_games[] = "NO GAMES HERE YET";
 static uint8_t rooms;
-static char *room_field[MAX_PLAYERS][4];
+static uint8_t watch;           /* the list has the games to watch */
+static uint8_t tops;            /* lines above the list */
+PLACED char *room_field[MAX_PLAYERS][4];
 
 static void draw_room(uint8_t i)
 {
     uint8_t style = i == sel ? ST_PICK : ST_CARD;
-    uint8_t y = (uint8_t) (i < 2 ? 4 + i * 2 : 7 + i);
+    uint8_t y;
+    char **f;
 
-    ui_fill(3, y, 34, 1, i < 2 ? style | ST_TALL : style);
-    if (i == 0) {
-        ui_text(5, y, style | ST_TALL, "START A NEW GAME");
-    } else if (i == 1) {
-        ui_text(5, y, style | ST_TALL, "JOIN WITH A CODE");
-    } else {
-        join(room_field[i - 2][0], "  ", room_field[i - 2][3]);
-        ui_text(5, y, style | ST_SMALL, line);
-        join(room_field[i - 2][1], " OF ", room_field[i - 2][2]);
-        ui_text(28, y, style | ST_SMALL, line);
+    if (i < tops) {
+        y = (uint8_t) (4 + i * 2);
+        ui_fill(3, y, 34, 1, style | ST_TALL);
+        ui_text(5, y, style | ST_TALL, watch ? "WATCH WITH A CODE" : i == 0 ? "START A NEW GAME" :
+                i == 1 ? "JOIN WITH A CODE" : "WATCH A GAME");
+        return;
     }
+    i -= tops;
+    y = (uint8_t) (10 + i);
+    f = room_field[i];
+    ui_fill(3, y, 34, 1, style);
+    join(f[0], "  ", f[3]);
+    ui_text(5, y, style | ST_SMALL, line);
+    join(f[1], " OF ", f[2]);
+    ui_text(28, y, style | ST_SMALL, line);
 }
 
 static uint8_t list_rooms(void)
@@ -833,7 +849,7 @@ static uint8_t list_rooms(void)
     char *s;
     uint8_t res;
 
-    url_start("/l");
+    url_start(watch ? "/l?w=1" : "/l");
     res = request();
     rooms = 0;
     if (res != REQ_OK)
@@ -860,9 +876,11 @@ static void find_game(void)
 {
     uint8_t key, i;
 
+    watch = 0;
 restart:
-    title(SC_MENU, "FIND A GAME");
-    ui_center(11, ST_BACK, "CALLING THE SERVER...");
+    tops = watch ? 1 : 3;
+    title(SC_MENU, watch ? "WATCH A GAME" : "FIND A GAME");
+    ui_center(11, ST_BACK, calling);
     if (list_rooms() != REQ_OK) {
         ui_fill(0, 11, UI_COLS, 1, ST_BACK);
         ui_card(1, 9, 38, 5, ST_BAD);
@@ -875,26 +893,35 @@ restart:
                 return;
         goto restart;
     }
-    if (sel >= rooms + 2)
+    if (sel >= rooms + tops)
         sel = 0;
     ui_fill(0, 11, UI_COLS, 1, ST_BACK);
-    for (i = 0; i < rooms + 2; ++i)
+    for (i = 0; i < rooms + tops; ++i)
         draw_room(i);
     if (!rooms)
-        ui_center(10, ST_DIM, "NO OTHER GAMES ARE WAITING");
+        ui_center(11, ST_DIM, no_games);
     ui_center(18, ST_BACK, "R LOOKS AGAIN   " NAME_ESC " GOES BACK");
     for (;;) {
         key = upper(wait_key());
-        if (key == K_ESC)
-            return;
+        if (key == K_ESC) {
+            if (!watch)
+                return;
+            watch = 0;
+            goto restart;
+        }
         if (key == 'R')
             goto restart;
-        if (!choose(key, (uint8_t) (rooms + 2), draw_room))
+        if (!choose(key, (uint8_t) (rooms + tops), draw_room))
             continue;
-        if (sel == 0) {
-            url_start("/n");
+        if (!watch && sel == 2) {
+            watch = 1;
+            sel = 0;
+            goto restart;
+        }
+        if (!watch && sel == 0) {
+            url_start("/n?");
         } else {
-            if (sel == 1) {
+            if (sel < tops) {
                 room[0] = 0;
                 if (!ask(19, "THE CODE OF THE GAME", room, 4, 1)) {
                     ui_fill(0, 19, UI_COLS, UI_ROWS - 19, ST_BACK);
@@ -902,9 +929,14 @@ restart:
                 }
                 ui_fill(0, 19, UI_COLS, UI_ROWS - 19, ST_BACK);
             } else {
-                strncpy(room, room_field[sel - 2][0], 4);
+                strncpy(room, room_field[sel - tops][0], 4);
             }
-            url_start("/j");
+            if (watch) {
+                strcpy(token, "W");     /* no seat needed */
+                play();
+                return;
+            }
+            url_start("/j?");
             url_param('r', room);
         }
         url_param('n', cfg.name);
@@ -930,20 +962,23 @@ static void draw_menu_line(uint8_t i)
     ui_fill(3, y, 34, 1, style);
     switch (i) {
     case 0:
-        ui_text(5, y, style, "PLAY");
+        ui_text(4, y, style, "PLAY");
         break;
     case 1:
-        ui_text(5, y, style, "NAME");
+        ui_text(4, y, style, "NAME");
         ui_text(VALUE_COL, y, style, cfg.name);
         break;
     case 2:
-        ui_text(5, y, style, "SERVER");
-        strncpy(line, strncmp(cfg.server, "http://", 7) ? cfg.server : cfg.server + 7, 24);
-        line[24] = 0;
+        ui_text(4, y, style, "SERVER");
+        strncpy(line, strncmp(cfg.server, "http://", 7) ? cfg.server : cfg.server + 7, ADDRESS_LEN);
+        line[ADDRESS_LEN] = 0;
+#ifdef _CMOC_VERSION_
+        style &= (uint8_t) ~ST_TALL;    /* in smaller letters it fits */
+#endif
         ui_text(VALUE_COL, y, style, line);
         break;
     default:
-        ui_text(5, y, style, "QUIT");
+        ui_text(4, y, style, "QUIT");
         break;
     }
 }
@@ -972,13 +1007,31 @@ static void set_server(const char *s)
 
 static void ask_server(void)
 {
-    static char s[SERVER_LEN + 1];
+    char *s = url + SERVER_LEN + 1;     /* behind what ask() keeps */
 
     strcpy(s, cfg.server);
     if (ask(ASK_ROW, "THE GAME SERVER", s, SERVER_LEN - 1, 0)) {
         set_server(s);
         cfg_save(&cfg);
     }
+}
+
+/* The server sends them as if they were a game's. */
+static void high_scores(void)
+{
+    ui_clear(SC_SCORES);
+    ui_center(11, ST_BACK, calling);
+    url_start("/t?");
+    url_param('n', cfg.name);
+    if (request() != REQ_OK) {
+        complain();
+    } else {
+        parse_state(spare, &g);
+        draw_scores();
+        if (!g.players)
+            ui_center(11, ST_BACK, no_games);
+    }
+    wait_key();
 }
 
 static void menu(void)
@@ -990,11 +1043,15 @@ static void menu(void)
         sel = 0;
         for (i = 0; i < 4; ++i)
             draw_menu_line(i);
-        join("V" VERSION " FOR ", net_firmware, "");
+        join("V" VERSION " ", net_firmware, "    H HIGH SCORES");
         ui_center(TIMER_ROW, ST_DIM, line);
         do
             i = upper(wait_key());
-        while (i != 'Q' && !choose(i, 4, draw_menu_line));
+        while (i != 'Q' && i != 'H' && !choose(i, 4, draw_menu_line));
+        if (i == 'H') {
+            high_scores();
+            continue;
+        }
         if (i == 'Q' || sel == 3)
             return;
         if (sel == 1) {

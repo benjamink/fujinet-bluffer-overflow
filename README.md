@@ -4,13 +4,13 @@ A party game of lies for the FujiNet, after the model of Fibbage: everybody
 gets the same obscure fact with a word missing and makes up an answer, then
 tries to find the truth among the lies. Fooling others scores, and so does
 not being fooled. Two to eight players, each on a computer of their own, of
-any supported kind; bots fill the empty chairs.
+any supported kind; bots fill the empty chairs. Others can watch.
 
 | Client | Runs on | fujinet-nio | Original firmware |
 |---|---|---|---|
 | `msdos` | 8088, 256K, DOS 3.3; VGA, EGA, CGA or MDA/Hercules | yes | yes |
 | `amiga` | 68000, 512K, Kickstart 1.2 | yes | no: fujinet-lib has no Amiga version |
-| `atari` | 8-bit with 48K, no BASIC cartridge | yes | yes |
+| `atari` | 8-bit with 48K; switches the built-in BASIC off by itself, but no cartridge | yes | yes |
 | `c64` | Commodore 64, PAL or NTSC | yes | yes |
 | `coco` | Color Computer 1 or 2 with 32K and Extended BASIC | no: fujinet-nio has no CoCo support | yes |
 | `apple2` | II+ with 64K, IIe, IIc, IIgs; 5.25" ProDOS disk | no: fujinet-nio has no Apple II support | yes |
@@ -26,11 +26,18 @@ four-letter code. The host presses `S` to start; `B` adds a bot.
 - `Esc` (C64: `Run/Stop`, CoCo: `Break`) leaves. If a machine was reset, join the same game under the same
   name to get the seat back.
 
+`WATCH A GAME`, below `JOIN WITH A CODE`, lists all games, running ones, too.
+Watchers see what the players see, and nobody waits for them. `H` on the title
+screen shows the high scores: the best game of each player who stayed to the
+end. The server's web page has more of them, with wins and games played.
+
 Cursor keys or digits choose, `Return` confirms. On the Atari and the C64
 (port 2) a joystick chooses, too; on the Atari `-` and `=` work without Control.
 
-The name and the server are kept in `bluffer.cfg` (MS-DOS, Amiga) or in the
-FujiNet's app keys (Atari, C64, CoCo, Apple II).
+The name and the server are kept in `bluffer.cfg` (Amiga, and MS-DOS with
+fujinet-nio) or in the FujiNet's app keys (all others). The clients for the
+original firmware can also be started from the FujiNet game lobby: they take the
+server chosen there, and the lobby's player name if they have none yet.
 
 The Apple II's disk starts the game by itself. A II+ does not look for a FujiNet
 when it is switched on: press Reset and type `PR#7`, or the number of the
@@ -43,21 +50,29 @@ white screens show stripes instead.
 
 ## Server
 
-One Go program without dependencies or files; games are in memory.
+One Go program without dependencies; games are in memory, and the high scores in
+a file if `-scores` names one.
 
     make test                      # needs Go 1.24
     make server                    # build/bluffer-server
-    build/bluffer-server -addr :8080
+    build/bluffer-server -addr :8080 -scores scores.json
 
-or `docker build -t bluffer server && docker run -d --restart=always -p 8080:8080 bluffer`.
-`server/bluffer.service` is a systemd unit.
+or
 
-The clients' default is `http://fujinet-bo.skdev.org` (`DEFAULT_SERVER` in
+    docker build -t bluffer server
+    docker run -d --restart=always -p 8080:8080 -v bluffer:/data bluffer
+
+`server/bluffer.service` is a systemd unit. Both keep the high scores. To remove
+a name, stop the server and edit the file.
+
+The server's address, opened in a browser, shows the high scores.
+
+The clients' default is `http://bluffer-overflow.skdev.org` (`DEFAULT_SERVER` in
 `src/bluffer.h`). On a public host, put a web server in front of it:
 
     server {
         listen 80;
-        server_name fujinet-bo.skdev.org;
+        server_name bluffer-overflow.skdev.org;
         location / { proxy_pass http://127.0.0.1:8080; }
     }
 
@@ -73,6 +88,15 @@ To try it from a computer on the local network:
 
 then give the client that address, `BLUFFER 192.168.1.5:8080`, or enter it
 under SERVER.
+
+`-lobby` lists the server in the [FujiNet game lobby](http://fujinet.online:8080/docs),
+under the address players reach it at, and keeps the number of players there up
+to date:
+
+    build/bluffer-server -addr 127.0.0.1:8080 -lobby http://bluffer-overflow.skdev.org
+
+`-lobby-name` is the name it has there, `Main Server` if not given. The address can
+have 40 characters. The lobby starts the disk images listed in `server/lobby.go`.
 
 `-questions file.json` replaces the built-in questions; `server/questions.json`
 shows the format, and the server checks the file when it starts.

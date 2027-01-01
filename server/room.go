@@ -84,6 +84,7 @@ type room struct {
 	step       int
 
 	lastHuman time.Time
+	finished  func([]*player) // called with the final scores
 }
 
 type gameError string
@@ -144,7 +145,7 @@ func (r *room) join(name, token string, now time.Time) (*player, error) {
 		return nil, gameError("THAT NAME IS TAKEN HERE")
 	}
 	if r.phase != phLobby {
-		return nil, gameError("THAT GAME HAS ALREADY STARTED")
+		return nil, gameError("THAT GAME HAS STARTED. YOU CAN WATCH")
 	}
 	slot := r.freeSlot()
 	if slot < 0 {
@@ -265,6 +266,9 @@ func (r *room) enter(ph phase, limit time.Duration, now time.Time) {
 func (r *room) nextQuestion(now time.Time) {
 	if r.number == numQuestions {
 		r.enter(phFinal, 0, now)
+		if r.finished != nil {
+			r.finished(r.players)
+		}
 		return
 	}
 	r.number++
@@ -558,8 +562,12 @@ func slots(ps []*player) string {
 	return b.String()
 }
 
-// state writes the whole picture as one player sees it; PROTOCOL.md describes it.
+// state writes the whole picture as one player sees it, or a watcher, who is nil;
+// PROTOCOL.md describes it.
 func (r *room) state(me *player, now time.Time) string {
+	if me == nil {
+		me = &player{slot: maxPlayers}
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "V%d\nP%c\nT%d\nG%s\nM%d\n", r.version, r.phase, r.secondsLeft(now), r.code, me.slot)
 	if r.phase != phLobby {

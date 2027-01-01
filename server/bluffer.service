@@ -4,8 +4,9 @@ Description=Bluffer Overflow game server
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/bluffer-server -addr 127.0.0.1:8080
+ExecStart=/usr/local/bin/bluffer-server -addr 127.0.0.1:8080 -scores /var/lib/bluffer/scores.json
 DynamicUser=yes
+StateDirectory=bluffer
 Restart=always
 ProtectSystem=strict
 ProtectHome=yes
