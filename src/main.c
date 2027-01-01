@@ -23,6 +23,8 @@
 
 #ifdef _CMOC_VERSION_
 #define VALUE_COL  15           /* narrower columns */
+#elif defined(__APPLE2__)
+#define VALUE_COL  14
 #else
 #define VALUE_COL  12
 #endif
@@ -605,6 +607,10 @@ static uint8_t choose(uint8_t key, uint8_t count, void (*draw)(uint8_t))
 
     if (key == K_ENTER)
         return 1;
+#ifdef __APPLE2__
+    if (key == K_BACK)          /* a II+ has only left and right */
+        key = K_UP;
+#endif
     if (key == K_UP || key == '-')      /* the Atari's arrow keys, without Control */
         sel = sel ? (uint8_t) (sel - 1) : (uint8_t) (count - 1);
     else if (key == K_DOWN || key == '=')

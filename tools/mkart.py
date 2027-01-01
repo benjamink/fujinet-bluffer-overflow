@@ -363,8 +363,63 @@ def coco_logo(img):
                 bit = b & 1 if pen in stripe_1 else 1 - (b & 1) if pen in stripe_2 else pen != BLACK
                 byte = byte << 1 | bit
             out.append(byte)
-    row = img.width // 8
-    return bytes(b ^ (out[i - row] if i >= row else 0) for i, b in enumerate(out))
+    return line_differences(out, img.width // 8)
+
+
+# Pens to the Apple II's hi-res colors. Two pixels make one: even ones violet or
+# blue, odd ones green or orange. Bit 7 chooses for a whole byte, 7 pixels.
+APPLE_EVEN, APPLE_ODD = (BLUE, MAGENTA), (RED, ORANGE, LCYAN, LGREEN)
+APPLE_BIT7 = {BLUE: 1, RED: 3, ORANGE: 3, MAGENTA: -3, LCYAN: -3, LGREEN: -3}
+
+
+def apple_logo(img):
+    px, out = img.load(), bytearray()
+    for y in range(img.height):
+        for x in range(0, img.width, 7):
+            byte = vote = 0
+            for b in range(7):
+                pen = px[x + b, y]
+                odd = (x + b) & 1
+                bit = 1 - odd if pen in APPLE_EVEN else odd if pen in APPLE_ODD else pen != BLACK
+                byte |= bit << b
+                vote += APPLE_BIT7.get(pen, 0)
+            out.append(byte | (128 if vote > 0 else 0))
+    return bytes(out)
+
+
+def line_differences(data, row):
+    return bytes(b ^ (data[i - row] if i >= row else 0) for i, b in enumerate(data))
+
+
+def apple_preview(data):
+    """Roughly what a color monitor makes of it"""
+    show = Image.new("RGB", (280, len(data) // 40))
+    for y in range(show.height):
+        line = data[y * 40:y * 40 + 40]
+        on = [0] + [line[x // 7] >> x % 7 & 1 for x in range(280)] + [0]
+        for x in range(280):
+            high = line[x // 7] >> 7
+            lit = on[x + 1]
+            if lit and (on[x] or on[x + 2]):
+                c = (255, 255, 255)
+            elif lit or (on[x] and on[x + 2]):
+                odd = x & 1 if lit else 1 - (x & 1)
+                c = ((20, 150, 255), (255, 106, 60))[odd] if high else ((227, 67, 255), (27, 203, 1))[odd]
+            else:
+                c = (0, 0, 0)
+            show.putpixel((x, y), c)
+    return show
+
+
+def apple_faces(faces):
+    """One bit deep, 14 pixels wide, bit 0 leftmost: the outer columns are empty"""
+    out = bytearray()
+    for f in faces:
+        px = f.load()
+        for y in range(16):
+            for x in (1, 8):
+                out.append(sum((px[x + b, y] not in (BLACK, DARK, BLUE)) << b for b in range(7)))
+    return bytes(out)
 
 
 def row_faces(faces):
@@ -437,7 +492,13 @@ def main():
     (ROOT / "src/coco/art.c").write_text(
         HEAD + '#include "screen.h"\n\n' + c_array("art_logo", coco) + "\n" +
         c_array("art_faces", row_faces(faces)))
-    print(f"C64 {len(c64)} bytes packed, CoCo {len(coco)}")
+    apple = apple_logo(draw_logo(args.font, 280))
+    packed_apple = lz(line_differences(apple, 40))
+    (ROOT / "src/apple2").mkdir(parents=True, exist_ok=True)
+    (ROOT / "src/apple2/art.c").write_text(
+        HEAD + '#include "screen.h"\n\n' + c_array("art_logo", packed_apple) + "\n" +
+        c_array("art_faces", apple_faces(faces)))
+    print(f"C64 {len(c64)} bytes packed, CoCo {len(coco)}, Apple II {len(packed_apple)}")
     print(f"logo {len(packed)} bytes packed; Atari {len(packbits(raw))} of {len(raw)}")
 
     if args.preview:
@@ -449,6 +510,7 @@ def main():
             sheet.paste(f.convert("RGB").resize((64, 64), 0), (8 + i * 80, 680))
         sheet.save(args.preview / "art.png")
         show.resize((960, 336), 0).save(args.preview / "c64.png")
+        apple_preview(apple).resize((840, 336), 0).save(args.preview / "apple2.png")
 
 
 if __name__ == "__main__":

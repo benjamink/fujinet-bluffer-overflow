@@ -20,7 +20,7 @@ import (
 const (
 	maxRooms   = 500
 	maxListed  = 8
-	codeChars  = "ABCDEFGHJKLMNPQRSTUVWXYZ" // no I or O: they look like digits
+	codeChars  = "ABCDEFGHJKLMNPQRSTUVWXZ" // no I or O, which look like digits, and no Y, in small letters a V
 	tokenChars = "abcdefghjkmnpqrstuvwxyz23456789"
 )
 

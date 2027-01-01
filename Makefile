@@ -4,6 +4,7 @@ PLATFORMS += amiga
 PLATFORMS += atari
 PLATFORMS += c64
 PLATFORMS += coco
+PLATFORMS += apple2
 
 # Which firmware the FujiNet runs:
 #   make msdos                      fujinet-nio, through fujinet-nio-lib
@@ -18,12 +19,12 @@ export FUJINET
 SRC_DIRS = src src/%PLATFORM% src/$(FUJINET)
 INCLUDE_DIRS = src src/%PLATFORM%
 
-# The C64 draws text with propfont itself, the others only use its fonts.
-ifeq ($(PLATFORM),c64)
+# The C64 and the Apple II draw text with propfont itself, the others only use its fonts.
+ifneq ($(filter c64 apple2,$(PLATFORM)),)
   SRC_DIRS += third_party/propfont/cc65
   INCLUDE_DIRS += third_party/propfont/cc65
 endif
-ifeq ($(PLATFORM),coco)
+ifneq ($(filter coco apple2,$(PLATFORM)),)
   INCLUDE_DIRS += src/fonts
 endif
 
@@ -34,7 +35,8 @@ PLATFORM_COMBOS = \
   amiga+=filecfg,planar,fonts \
   atari+=appkey,cells \
   c64+=appkey,fonts \
-  coco+=appkey
+  coco+=appkey \
+  apple2+=appkey
 
 CFLAGS_EXTRA_MSDOS = -ms -os -s -zq -w3
 LDFLAGS_EXTRA_MSDOS = OPTION stack=4096
@@ -46,6 +48,9 @@ LDFLAGS_EXTRA_C64 = -C src/c64/c64.cfg -Wl -D__STACKSIZE__=0x400 -m build/bluffe
 # For 32K: see src/coco/screen.h. What is loaded has to end below BASIC's stack.
 CFLAGS_EXTRA_COCO = -O2 -fomit-frame-pointer -Wno-const --initial-s=8000
 LDFLAGS_EXTRA_COCO = --org=2400 --limit=7EC0 --initial-s=8000
+# Needs 64K, as ProDOS does.
+CFLAGS_EXTRA_APPLE2 = -Or -Cl
+LDFLAGS_EXTRA_APPLE2 = -C src/apple2/apple2.cfg -Wl -D__STACKSIZE__=0x400 -m build/bluffer-apple2.map
 DISK_TYPE_C64 = d64
 DISK_EXTRA_FILES_MSDOS = msdos/README.TXT
 DISK_EXTRA_FILES_C64 = c64/readme.prg
@@ -61,6 +66,9 @@ else
   FUJINET_LIB = __UNDEFINED__
   ifeq ($(PLATFORM),coco)
     $(error fujinet-nio has no CoCo version yet: only FUJINET=fujinet can be built)
+  endif
+  ifeq ($(PLATFORM),apple2)
+    $(error fujinet-nio has no Apple II version yet: only FUJINET=fujinet can be built)
   endif
   # MS-DOS: f5 and ioctl go through FUJINET.SYS, serial drives COM1 itself.
   NIO_MSDOS ?= f5
@@ -109,6 +117,10 @@ endif
 coco/disk-post:: coco/autoexec.bas coco/readme.bas
 	decb copy -t -0 coco/autoexec.bas $(DISK),AUTOEXEC.BAS
 	decb copy -t -0 coco/readme.bas $(DISK),README.BAS
+
+# In BASIC.SYSTEM: -README
+apple2/disk-post:: apple2/readme.bas
+	ac -bas $(DISK) README < apple2/readme.bas
 
 ifneq ($(NIO_LIB_$(PLATFORM)),)
 $(NIO_LIB):

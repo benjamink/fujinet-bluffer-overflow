@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Makes BASIC programs that show a disk's read-me and the notices that have to
-come with the fonts, and on the C64 with propfont: c64/readme.prg from
-c64/readme.txt, and coco/readme.bas from coco/readme.txt."""
+come with the fonts, and on the C64 and the Apple II with propfont: c64/readme.prg
+from c64/readme.txt, coco/readme.bas from coco/readme.txt, and apple2/readme.bas
+from apple2/readme.txt."""
 import re
 import textwrap
 from pathlib import Path
@@ -59,5 +60,22 @@ def coco():
     (ROOT / "coco/readme.bas").write_text("".join(f"{n * 10} {line}\n" for n, line in enumerate(code, 1)))
 
 
+def apple2():
+    """40 columns and 24 rows; capitals, as a II+ has no others; tokenized when the
+    disk is made"""
+    lines = (ROOT / "apple2/readme.txt").read_text().splitlines()
+    lines += ["TEXT IS DRAWN BY PROPFONT:", ""]
+    lines += wrapped((ROOT / "third_party/propfont/LICENSE").read_text())
+    lines += ["THE FONTS ARE HELVETICA BOLD:", ""]
+    lines += wrapped((ROOT / "src/fonts/COPYING.adobe").read_text())
+    code = ["HOME"]
+    for i, line in enumerate(lines):
+        if i and i % PAGE == 0:
+            code += ['PRINT "-- PRESS A KEY --";', "GET A$", "HOME"]
+        code.append('PRINT "' + line.upper().replace('"', "'") + '"' if line else "PRINT")
+    (ROOT / "apple2/readme.bas").write_text("".join(f"{n * 10} {line}\n" for n, line in enumerate(code, 1)))
+
+
 main()
 coco()
+apple2()

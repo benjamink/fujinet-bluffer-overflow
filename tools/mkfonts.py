@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Put the UI's fonts into src/fonts/fonts.c, and those of the CoCo, which has
-to save memory, with fewer characters into src/coco/fonts.c.
+to save memory, with fewer characters into src/coco/fonts.c. src/apple2/fonts.c
+has them in the Apple II's order of pixels, made by propfont's tools/pf7.py.
 
     python3 tools/mkfonts.py PROPFONT
 
@@ -44,14 +45,22 @@ def main():
     notice = (src / "COPYING.adobe").read_text().rstrip()
     out = ["/* Made by tools/mkfonts.py: do not edit.\n *\n" +
            "\n".join((" * " + line).rstrip() for line in notice.splitlines()) + '\n */\n#include "fonts.h"\n']
-    few = out[:]
+    sys.path.insert(0, str(Path(sys.argv[1]) / "tools"))
+    from pf7 import pack, unpack
+    few, sevens = out[:], out[:]
     for name, file in FONTS:
         data = (src / f"{file}.pf").read_bytes()
         out.append(f"/* {file} */\nconst unsigned char {name}[{len(data)}] = {{\n{source(data)}\n}};\n")
+        seven = pack(*unpack(data))
+        place = name != "font_small"        # two fit into the language card
+        sevens.append(f"/* {file} */\n" + '#pragma rodata-name(push, "LC")\n' * place +
+                      f"const unsigned char {name}[{len(seven)}] = {{\n{source(seven)}\n}};\n" +
+                      "#pragma rodata-name(pop)\n" * place)
         data = subset(data, ord("`") if name == "font_small" else ord("{"))
         few.append(f"/* {file} */\nconst unsigned char {name}[{len(data)}] = {{\n{source(data)}\n}};\n")
     (ROOT / "src/fonts/fonts.c").write_text("\n".join(out))
     (ROOT / "src/coco/fonts.c").write_text("\n".join(few))
+    (ROOT / "src/apple2/fonts.c").write_text("\n".join(sevens))
 
 
 main()
