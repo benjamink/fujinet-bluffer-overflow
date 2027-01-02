@@ -98,8 +98,9 @@ to date:
 `-lobby-name` is the name it has there, `Main Server` if not given. The address can
 have 40 characters. The lobby starts the disk images listed in `server/lobby.go`.
 
-`-questions file.json` replaces the built-in questions; `server/questions.json`
-shows the format, and the server checks the file when it starts.
+`-questions file.json` replaces the 500 built-in questions; `server/questions.json`
+shows the format, and the server checks the file when it starts. `src`, which the
+server ignores, is the page that backs up a question.
 [PROTOCOL.md](PROTOCOL.md) has all a new client needs to know.
 
 ## Building the clients
